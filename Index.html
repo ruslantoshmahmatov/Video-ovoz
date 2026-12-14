@@ -1,0 +1,861 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="color-scheme" content="dark" />
+  <title>Galaktika — 4D Orbital</title>
+  <style>
+    :root {
+      --cyan: #64d9ff;
+      --blue: #4484ff;
+      --ink: #050912;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      background: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    #space {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      color: rgba(231, 246, 255, .78);
+      letter-spacing: .16em;
+      text-transform: uppercase;
+      font-size: 10px;
+      text-shadow: 0 1px 10px #000;
+    }
+
+    .brand {
+      position: absolute;
+      top: 28px;
+      left: 32px;
+      display: grid;
+      gap: 7px;
+    }
+
+    .brand strong {
+      color: #fff;
+      font-size: 13px;
+      letter-spacing: .38em;
+      font-weight: 600;
+    }
+
+    .brand span { color: rgba(149, 210, 255, .65); }
+
+    .readout {
+      position: absolute;
+      top: 30px;
+      right: 32px;
+      display: grid;
+      gap: 8px;
+      text-align: right;
+      line-height: 1.5;
+    }
+
+    .readout b {
+      color: var(--cyan);
+      font-weight: 500;
+    }
+
+    .hint {
+      position: absolute;
+      left: 32px;
+      bottom: 28px;
+      color: rgba(204, 232, 255, .52);
+      letter-spacing: .08em;
+      text-transform: none;
+      font-size: 11px;
+    }
+
+    .hint kbd {
+      display: inline-block;
+      margin: 0 2px;
+      padding: 2px 6px;
+      border: 1px solid rgba(157, 218, 255, .28);
+      border-radius: 4px;
+      color: rgba(235, 249, 255, .85);
+      font: inherit;
+      text-transform: uppercase;
+    }
+
+    .loader {
+      position: fixed;
+      inset: 0;
+      z-index: 4;
+      display: grid;
+      place-items: center;
+      background: #040710;
+      color: #b9eaff;
+      letter-spacing: .3em;
+      font-size: 11px;
+      transition: opacity .8s ease, visibility .8s ease;
+    }
+
+    .loader.done { opacity: 0; visibility: hidden; }
+    .loader i {
+      display: block;
+      width: 38px;
+      height: 38px;
+      margin: 0 auto 17px;
+      border: 1px solid rgba(99, 205, 255, .25);
+      border-top-color: #7ce3ff;
+      border-radius: 50%;
+      animation: spin .8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <div class="loader" id="loader"><div><i></i>INITIALIZING 4D SPACE</div></div>
+  <canvas id="space"></canvas>
+  <div class="hud">
+    <div class="brand">
+      <strong>GALAKTIKA</strong>
+      <span>deep-space orbital / 04</span>
+    </div>
+    <div class="readout">
+      <span>DIMENSION <b id="dimension">4D</b></span>
+      <span>FIELD <b id="field">STABLE</b></span>
+      <span>ORBIT <b id="orbit">01.618</b></span>
+    </div>
+    <div class="hint">
+      Drag — orbit camera &nbsp;·&nbsp; Scroll — zoom &nbsp;·&nbsp;
+      <kbd>4</kbd> 4D layer &nbsp;·&nbsp; <kbd>Space</kbd> pause
+    </div>
+  </div>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.161.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.161.0/examples/jsm/"
+    }
+  }
+  </script>
+
+  <script type="module">
+    import * as THREE from "three";
+    import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+    import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
+    import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
+    import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+
+    const canvas = document.querySelector("#space");
+    const loader = document.querySelector("#loader");
+    const dimensionLabel = document.querySelector("#dimension");
+    const fieldLabel = document.querySelector("#field");
+    const orbitLabel = document.querySelector("#orbit");
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x03050b);
+    scene.fog = new THREE.FogExp2(0x03050b, 0.006);
+
+    const camera = new THREE.PerspectiveCamera(42, innerWidth / innerHeight, 0.05, 180);
+    camera.position.set(0, 2.7, 9.6);
+
+    const renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: true,
+      alpha: false,
+      powerPreference: "high-performance"
+    });
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.16;
+
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloom = new UnrealBloomPass(
+      new THREE.Vector2(innerWidth, innerHeight),
+      0.72,
+      0.72,
+      0.14
+    );
+    composer.addPass(bloom);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.045;
+    controls.enablePan = false;
+    controls.minDistance = 5.1;
+    controls.maxDistance = 18;
+    controls.target.set(0, 0, 0);
+
+    const clock = new THREE.Clock();
+    let elapsed = 0;
+    let paused = false;
+    let show4D = true;
+    let targetTilt = 0;
+    let targetRoll = -0.34;
+    let planetSpin = 0;
+
+    // ---------- Light ----------
+    scene.add(new THREE.HemisphereLight(0x8ed7ff, 0x03050e, 0.52));
+    const sun = new THREE.DirectionalLight(0xc6e9ff, 4.3);
+    sun.position.set(-5.5, 4.2, 6.7);
+    scene.add(sun);
+    const blueFill = new THREE.PointLight(0x196cff, 11, 16, 2.1);
+    blueFill.position.set(4, -2, -4);
+    scene.add(blueFill);
+
+    // ---------- Starfield ----------
+    function makeStars(count = 11000) {
+      const positions = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      const sizes = new Float32Array(count);
+      const color = new THREE.Color();
+
+      for (let i = 0; i < count; i++) {
+        const radius = THREE.MathUtils.randFloat(28, 105);
+        const theta = Math.random() * Math.PI * 2;
+        const phi = Math.acos(THREE.MathUtils.randFloatSpread(2));
+        positions[i * 3] = radius * Math.sin(phi) * Math.cos(theta);
+        positions[i * 3 + 1] = radius * Math.cos(phi);
+        positions[i * 3 + 2] = radius * Math.sin(phi) * Math.sin(theta);
+
+        const warm = Math.random() < .18;
+        color.setHSL(warm ? THREE.MathUtils.randFloat(.06, .14) : THREE.MathUtils.randFloat(.52, .62), .65, .7 + Math.random() * .25);
+        colors.set([color.r, color.g, color.b], i * 3);
+        sizes[i] = THREE.MathUtils.randFloat(.45, 2.2) * (Math.random() < .06 ? 2.2 : 1);
+      }
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      geometry.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
+      const material = new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexColors: true,
+        uniforms: { uPixelRatio: { value: renderer.getPixelRatio() } },
+        vertexShader: `
+          attribute float aSize;
+          varying vec3 vColor;
+          uniform float uPixelRatio;
+          void main() {
+            vColor = color;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            gl_PointSize = aSize * uPixelRatio * (82.0 / max(1.0, -mv.z));
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vColor;
+          void main() {
+            float d = length(gl_PointCoord - .5);
+            float a = smoothstep(.5, .03, d);
+            gl_FragColor = vec4(vColor, a * .8);
+          }
+        `
+      });
+      const stars = new THREE.Points(geometry, material);
+      stars.rotation.x = .18;
+      scene.add(stars);
+      return stars;
+    }
+    const stars = makeStars();
+
+    // ---------- Planet: striped gas giant with procedural clouds ----------
+    const planetVertex = `
+      varying vec3 vWorldPosition;
+      varying vec3 vWorldNormal;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vWorldPosition = world.xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }
+    `;
+
+    const planetFragment = `
+      uniform float uTime;
+      uniform vec3 uSun;
+      varying vec3 vWorldPosition;
+      varying vec3 vWorldNormal;
+
+      float hash(vec3 p) {
+        p = fract(p * .3183099 + .1);
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+
+      float noise(vec3 p) {
+        vec3 i = floor(p), f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(hash(i), hash(i + vec3(1,0,0)), f.x), mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x), mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y),
+          f.z
+        );
+      }
+
+      float fbm(vec3 p) {
+        float value = 0.0;
+        float amp = .5;
+        for (int i = 0; i < 5; i++) {
+          value += amp * noise(p);
+          p *= 2.03;
+          amp *= .5;
+        }
+        return value;
+      }
+
+      void main() {
+        vec3 n = normalize(vWorldNormal);
+        vec3 viewDir = normalize(cameraPosition - vWorldPosition);
+        float latitude = vWorldPosition.y * 3.35 + fbm(vWorldPosition * 4.6 + vec3(uTime * .045, 0.0, 0.0)) * .85;
+        float bands = sin(latitude * 5.1 + sin(latitude * 1.7) * .7);
+        float turbulence = fbm(vWorldPosition * 5.2 + vec3(uTime * .055, uTime * .012, 0.0));
+        float cloud = smoothstep(.51, .78, turbulence + bands * .08);
+
+        vec3 deep = vec3(.005, .055, .25);
+        vec3 blue = vec3(.025, .27, .78);
+        vec3 ice = vec3(.39, .83, 1.0);
+        vec3 color = mix(deep, blue, smoothstep(-.75, .75, bands));
+        color = mix(color, ice, cloud * .52);
+
+        float light = max(dot(n, normalize(uSun)), 0.0);
+        float wrapped = smoothstep(-.45, .7, dot(n, normalize(uSun)));
+        float rim = pow(1.0 - max(dot(n, viewDir), 0.0), 3.0);
+        color *= .32 + 1.12 * light + .34 * wrapped;
+        color += vec3(.02, .19, .55) * rim * 1.8;
+
+        gl_FragColor = vec4(color, 1.0);
+      }
+    `;
+
+    const planet = new THREE.Mesh(
+      new THREE.SphereGeometry(1.36, 128, 96),
+      new THREE.ShaderMaterial({
+        vertexShader: planetVertex,
+        fragmentShader: planetFragment,
+        uniforms: {
+          uTime: { value: 0 },
+          uSun: { value: sun.position.clone().normalize() }
+        }
+      })
+    );
+    planet.rotation.z = -.1;
+    scene.add(planet);
+
+    const atmosphere = new THREE.Mesh(
+      new THREE.SphereGeometry(1.415, 96, 64),
+      new THREE.ShaderMaterial({
+        transparent: true,
+        depthWrite: false,
+        side: THREE.BackSide,
+        blending: THREE.AdditiveBlending,
+        uniforms: { uSun: { value: sun.position.clone().normalize() } },
+        vertexShader: `
+          varying vec3 vNormal;
+          varying vec3 vView;
+          void main() {
+            vec4 world = modelMatrix * vec4(position, 1.0);
+            vNormal = normalize(mat3(modelMatrix) * normal);
+            vView = normalize(cameraPosition - world.xyz);
+            gl_Position = projectionMatrix * viewMatrix * world;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vNormal;
+          varying vec3 vView;
+          uniform vec3 uSun;
+          void main() {
+            float edge = pow(1.0 - max(dot(vNormal, vView), 0.0), 2.8);
+            float light = .35 + max(dot(vNormal, normalize(uSun)), 0.0);
+            gl_FragColor = vec4(.07, .43, 1.0, edge * light * .72);
+          }
+        `
+      })
+    );
+    scene.add(atmosphere);
+
+    // ---------- Icy ring particle system ----------
+    function makeRingParticles(count = 52000) {
+      const positions = new Float32Array(count * 3);
+      const colors = new Float32Array(count * 3);
+      const sizes = new Float32Array(count);
+      const color = new THREE.Color();
+
+      for (let i = 0; i < count; i++) {
+        const band = Math.random();
+        let radius;
+        if (band < .67) {
+          // Concentric lanes create the Saturn-like density bands.
+          radius = 1.78 + Math.floor(Math.random() * 13) * .105 + Math.random() * .045;
+        } else {
+          radius = THREE.MathUtils.randFloat(1.72, 3.92);
+        }
+
+        // Real rings are not a solid disk: carve several gaps between bands.
+        if (Math.random() < .13) radius += .18 + Math.random() * .18;
+        const angle = Math.random() * Math.PI * 2;
+        const thickness = THREE.MathUtils.randFloatSpread(.045) * (radius / 2);
+        positions[i * 3] = Math.cos(angle) * radius;
+        positions[i * 3 + 1] = Math.sin(angle) * radius;
+        positions[i * 3 + 2] = thickness;
+
+        const inner = radius < 2.4;
+        const outer = radius > 3.2;
+        if (inner) color.setHSL(THREE.MathUtils.randFloat(.54, .61), .92, THREE.MathUtils.randFloat(.5, .78));
+        else if (outer) color.setHSL(THREE.MathUtils.randFloat(.55, .61), .35, THREE.MathUtils.randFloat(.55, .86));
+        else color.setHSL(THREE.MathUtils.randFloat(.54, .60), .56, THREE.MathUtils.randFloat(.65, .98));
+        colors.set([color.r, color.g, color.b], i * 3);
+        sizes[i] = THREE.MathUtils.randFloat(.018, .07) * (Math.random() < .025 ? 2.2 : 1);
+      }
+
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      geometry.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      geometry.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
+
+      const material = new THREE.ShaderMaterial({
+        transparent: true,
+        depthTest: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        vertexColors: true,
+        uniforms: { uPixelRatio: { value: renderer.getPixelRatio() } },
+        vertexShader: `
+          attribute float aSize;
+          varying vec3 vColor;
+          uniform float uPixelRatio;
+          void main() {
+            vColor = color;
+            vec4 mv = modelViewMatrix * vec4(position, 1.0);
+            gl_PointSize = aSize * uPixelRatio * (330.0 / max(1.0, -mv.z));
+            gl_Position = projectionMatrix * mv;
+          }
+        `,
+        fragmentShader: `
+          varying vec3 vColor;
+          void main() {
+            float d = length(gl_PointCoord - .5);
+            float alpha = smoothstep(.5, .08, d);
+            gl_FragColor = vec4(vColor * (1.15 + alpha), alpha * .92);
+          }
+        `
+      });
+
+      const points = new THREE.Points(geometry, material);
+      points.rotation.set(.72, 0, -.42);
+      scene.add(points);
+      return points;
+    }
+
+    const rings = makeRingParticles();
+
+    // Faint continuous orbital lanes make the gaps and perspective readable.
+    const laneGroup = new THREE.Group();
+    laneGroup.rotation.copy(rings.rotation);
+    [1.76, 1.92, 2.22, 2.58, 2.96, 3.35, 3.75].forEach((radius, index) => {
+      const points = [];
+      for (let i = 0; i <= 256; i++) {
+        const a = (i / 256) * Math.PI * 2;
+        points.push(new THREE.Vector3(Math.cos(a) * radius, Math.sin(a) * radius, 0));
+      }
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(points),
+        new THREE.LineBasicMaterial({
+          color: index % 2 ? 0x4aa7ff : 0xa5e8ff,
+          transparent: true,
+          opacity: .16,
+          blending: THREE.AdditiveBlending
+        })
+      );
+      laneGroup.add(line);
+    });
+    scene.add(laneGroup);
+
+    // ---------- Streaming colored dust ----------
+    const dustCount = 3600;
+    const dustPosition = new Float32Array(dustCount * 3);
+    const dustColor = new Float32Array(dustCount * 3);
+    const dustData = [];
+    const dustPalette = [0xffffff, 0x69cfff, 0xffd55c, 0xff9b4b, 0xb5dcff].map((n) => new THREE.Color(n));
+    for (let i = 0; i < dustCount; i++) {
+      dustData.push({
+        side: Math.random() < .5 ? -1 : 1,
+        t: Math.random(),
+        speed: THREE.MathUtils.randFloat(.035, .11),
+        spread: THREE.MathUtils.randFloatSpread(1),
+        size: THREE.MathUtils.randFloat(.018, .06),
+        color: dustPalette[Math.floor(Math.random() * dustPalette.length)]
+      });
+      const c = dustData[i].color;
+      dustColor.set([c.r, c.g, c.b], i * 3);
+    }
+    const dustGeometry = new THREE.BufferGeometry();
+    dustGeometry.setAttribute("position", new THREE.BufferAttribute(dustPosition, 3));
+    dustGeometry.setAttribute("color", new THREE.BufferAttribute(dustColor, 3));
+    dustGeometry.setAttribute("aSize", new THREE.BufferAttribute(new Float32Array(dustData.map((d) => d.size)), 1));
+    const dustMaterial = new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexColors: true,
+      uniforms: { uPixelRatio: { value: renderer.getPixelRatio() } },
+      vertexShader: `
+        attribute float aSize;
+        varying vec3 vColor;
+        uniform float uPixelRatio;
+        void main() {
+          vColor = color;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * uPixelRatio * (360.0 / max(1.0, -mv.z));
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        void main() {
+          float d = length(gl_PointCoord - .5);
+          float a = smoothstep(.5, .04, d);
+          gl_FragColor = vec4(vColor * 1.35, a);
+        }
+      `
+    });
+    const dust = new THREE.Points(dustGeometry, dustMaterial);
+    dust.rotation.copy(rings.rotation);
+    scene.add(dust);
+
+    function updateDust(dt) {
+      for (let i = 0; i < dustData.length; i++) {
+        const d = dustData[i];
+        d.t = (d.t + d.speed * dt * 0.65) % 1;
+        const distance = d.side * (2.6 + d.t * 5.2);
+        const wave = Math.sin(d.t * 8.0 + i) * .13;
+        const lateral = (d.spread + wave) * (.28 + d.t * 1.55);
+        const j = i * 3;
+        // The stream travels through the ring plane normal, not across a flat canvas.
+        dustPosition[j] = lateral + Math.sin(i * 13.1) * .06;
+        dustPosition[j + 1] = Math.cos(i * 7.7) * lateral * .7;
+        dustPosition[j + 2] = distance;
+      }
+      dustGeometry.attributes.position.needsUpdate = true;
+    }
+
+    // ---------- 4D layer ----------
+    // A Clifford-like torus is built in x,y,z,w. W is rotated with the other
+    // axes, then perspective-projected into 3D. This is the extra dimension.
+    const fourDCount = 5600;
+    const fourDPositions = new Float32Array(fourDCount * 3);
+    const fourDColors = new Float32Array(fourDCount * 3);
+    const fourDBase = [];
+    const fourDColor = new THREE.Color();
+    for (let i = 0; i < fourDCount; i++) {
+      const u = (i % 140) / 140 * Math.PI * 2;
+      const v = Math.floor(i / 140) / 40 * Math.PI * 2;
+      fourDBase.push({ u, v, phase: Math.random() * 6.28 });
+      fourDColor.setHSL(.52 + Math.random() * .1, .8, .5 + Math.random() * .3);
+      fourDColors.set([fourDColor.r, fourDColor.g, fourDColor.b], i * 3);
+    }
+    const fourDGeometry = new THREE.BufferGeometry();
+    fourDGeometry.setAttribute("position", new THREE.BufferAttribute(fourDPositions, 3));
+    fourDGeometry.setAttribute("color", new THREE.BufferAttribute(fourDColors, 3));
+    const fourDSize = new Float32Array(fourDCount);
+    fourDSize.fill(.025);
+    fourDGeometry.setAttribute("aSize", new THREE.BufferAttribute(fourDSize, 1));
+    const fourDMaterial = new THREE.ShaderMaterial({
+      transparent: true,
+      depthTest: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      vertexColors: true,
+      uniforms: {
+        uPixelRatio: { value: renderer.getPixelRatio() },
+        uOpacity: { value: .76 }
+      },
+      vertexShader: `
+        attribute float aSize;
+        varying vec3 vColor;
+        uniform float uPixelRatio;
+        void main() {
+          vColor = color;
+          vec4 mv = modelViewMatrix * vec4(position, 1.0);
+          gl_PointSize = aSize * uPixelRatio * (260.0 / max(1.0, -mv.z));
+          gl_Position = projectionMatrix * mv;
+        }
+      `,
+      fragmentShader: `
+        varying vec3 vColor;
+        void main() {
+          float d = length(gl_PointCoord - .5);
+          float a = smoothstep(.5, .03, d);
+          gl_FragColor = vec4(vColor * 1.8, a * .72);
+        }
+      `
+    });
+    const fourD = new THREE.Points(fourDGeometry, fourDMaterial);
+    scene.add(fourD);
+
+    const temp4 = new THREE.Vector4();
+    function rotate4D(p, a) {
+      // Six plane rotations: XY, ZW, XW, YW, XZ and YZ.
+      let c = Math.cos(a * .34), s = Math.sin(a * .34);
+      [temp4.x, temp4.y] = [p.x * c - p.y * s, p.x * s + p.y * c];
+      [temp4.z, temp4.w] = [p.z * c - p.w * s, p.z * s + p.w * c];
+      c = Math.cos(a * .23); s = Math.sin(a * .23);
+      [temp4.x, temp4.w] = [temp4.x * c - temp4.w * s, temp4.x * s + temp4.w * c];
+      c = Math.cos(a * .17); s = Math.sin(a * .17);
+      [temp4.y, temp4.w] = [temp4.y * c - temp4.w * s, temp4.y * s + temp4.w * c];
+      c = Math.cos(a * .13); s = Math.sin(a * .13);
+      [temp4.x, temp4.z] = [temp4.x * c - temp4.z * s, temp4.x * s + temp4.z * c];
+      return temp4;
+    }
+
+    function update4D(time) {
+      const array = fourDGeometry.attributes.position.array;
+      for (let i = 0; i < fourDBase.length; i++) {
+        const q = fourDBase[i];
+        const major = 2.35;
+        const minor = .68 + Math.sin(time * .9 + q.phase) * .09;
+        const x = (major + minor * Math.cos(q.v)) * Math.cos(q.u);
+        const y = (major + minor * Math.cos(q.v)) * Math.sin(q.u);
+        const z = minor * Math.sin(q.v);
+        const w = Math.sin(q.u * 2.0 + q.v + time * .7) * .78;
+        const p = rotate4D({ x, y, z, w }, time + q.phase * .02);
+        const perspective4 = 4.8 / (4.8 - p.w);
+        const j = i * 3;
+        array[j] = p.x * perspective4;
+        array[j + 1] = p.y * perspective4;
+        array[j + 2] = p.z * perspective4;
+      }
+      fourDGeometry.attributes.position.needsUpdate = true;
+      fourD.visible = show4D;
+    }
+
+    // ---------- Animation ----------
+    function frame() {
+      const dt = Math.min(clock.getDelta(), .05);
+      if (!paused) elapsed += dt;
+
+      planetSpin += dt * .085;
+      planet.rotation.y = planetSpin;
+      atmosphere.rotation.y = planetSpin * .9;
+      planet.material.uniforms.uTime.value = elapsed;
+
+      rings.rotation.y += dt * .012;
+      laneGroup.rotation.y = rings.rotation.y;
+      dust.rotation.y = rings.rotation.y;
+
+      targetTilt += 0; // kept separate so pointer movement is smoothed below
+      rings.rotation.x += (targetTilt + .72 - rings.rotation.x) * .018;
+      rings.rotation.z += (targetRoll - rings.rotation.z) * .018;
+      laneGroup.rotation.x = rings.rotation.x;
+      laneGroup.rotation.z = rings.rotation.z;
+      dust.rotation.x = rings.rotation.x;
+      dust.rotation.z = rings.rotation.z;
+
+      updateDust(paused ? 0 : dt);
+      update4D(elapsed);
+      stars.rotation.y += paused ? 0 : dt * .0018;
+      controls.update();
+      orbitLabel.textContent = (1.618 + Math.sin(elapsed * .18) * .003).toFixed(3);
+      const beat = window.beat || 0;
+      planet.scale.setScalar(1 + beat * .28);
+      atmosphere.scale.setScalar(1 + beat * .4);
+      rings.scale.setScalar(1 + beat * .1);
+      laneGroup.scale.copy(rings.scale);
+      dust.scale.copy(rings.scale);
+      planetSpin += dt * beat * 1.2;
+      bloom.strength = .72 + beat * .8;
+      controls.autoRotate = !!window.playing;
+      controls.autoRotateSpeed = 2 + beat * 6;
+      if (window.playing) rings.rotation.y += dt * (.35 + beat * 1.5);
+      composer.render();
+      requestAnimationFrame(frame);
+    }
+
+    addEventListener("pointermove", (event) => {
+      const x = event.clientX / innerWidth - .5;
+      const y = event.clientY / innerHeight - .5;
+      targetTilt = y * .32;
+      targetRoll = -.34 + x * .26;
+    });
+
+    addEventListener("keydown", (event) => {
+      if (event.code === "Space") {
+        event.preventDefault();
+        paused = !paused;
+        fieldLabel.textContent = paused ? "PAUSED" : "STABLE";
+        fieldLabel.style.color = paused ? "#ffcf67" : "";
+      }
+      if (event.key === "4") {
+        show4D = !show4D;
+        dimensionLabel.textContent = show4D ? "4D" : "3D";
+        dimensionLabel.style.color = show4D ? "" : "#9caabb";
+      }
+    });
+
+    addEventListener("resize", () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.8));
+      renderer.setSize(innerWidth, innerHeight);
+      composer.setSize(innerWidth, innerHeight);
+    });
+
+    requestAnimationFrame(() => {
+      loader.classList.add("done");
+      frame();
+    });
+  </script>
+
+<style>
+.hud .readout,.hud .hint{display:none}
+#conv{position:fixed;z-index:3;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);width:min(420px,calc(100% - 28px));max-height:78%;overflow:auto;padding:20px;border-radius:18px;background:rgba(6,14,30,.82);border:1px solid rgba(100,217,255,.28);color:#e7f6ff;backdrop-filter:blur(10px)}
+#conv h1{margin:0 0 6px;font-size:20px}
+#conv p{margin:0 0 14px;font-size:14px;color:#a9cbe8;line-height:1.5}
+#conv .btn{display:block;width:100%;margin-top:10px;padding:13px;border:0;border-radius:11px;background:#64d9ff;color:#04101f;font:600 15px system-ui;text-align:center;text-decoration:none;cursor:pointer}
+#conv .btn:disabled{opacity:.4;cursor:default}
+#conv label.btn{background:transparent;color:#e7f6ff;border:1px dashed #64d9ff}
+#conv input{display:block;width:100%;padding:12px;border:1px dashed #64d9ff;border-radius:11px;color:#e7f6ff;font:14px system-ui}
+#conv.ready h1{display:none}
+#conv audio{width:100%;margin-top:14px}
+#conv [hidden]{display:none}
+#conv{background:transparent;border-color:rgba(100,217,255,.22);backdrop-filter:none;text-shadow:0 1px 4px #000,0 0 8px #000}
+#conv input{background:rgba(4,12,28,.25)}
+#conv .btn{background:rgba(4,20,40,.35);color:#fff;border:1px solid rgba(100,217,255,.75)}
+#conv audio{opacity:.6}
+</style>
+<main id="conv">
+  <h1>Videodan ovoz ajratish</h1>
+  <p id="msg" role="status">Video tanlang. U internetga yuklanmaydi, hammasi qurilmangizda bajariladi.</p>
+  <input type="file" id="file" accept="video/*,.mp4,.webm,.mov,.mkv" aria-label="Video tanlash">
+  <button class="btn" id="go" disabled>Ovozga aylantirish</button>
+  <audio id="player" controls hidden></audio>
+  <div style="display:flex;gap:10px">
+    <a class="btn" id="save" hidden>Yuklab olish</a>
+    <button class="btn" id="share" hidden>Uzatish</button>
+  </div>
+</main>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const file = $('file'), go = $('go'), msg = $('msg'), player = $('player'), save = $('save');
+  let url, env = [], level = 0, voice;
+  const share = $('share');
+
+  function envelope(buf) {
+    const d = buf.getChannelData(0), step = Math.floor(buf.sampleRate / 30), out = [];
+    let max = 0.01;
+    for (let i = 0; i < d.length; i += step) {
+      let sum = 0;
+      const end = Math.min(i + step, d.length);
+      for (let j = i; j < end; j++) sum += d[j] * d[j];
+      const r = Math.sqrt(sum / (end - i));
+      out.push(r);
+      if (r > max) max = r;
+    }
+    return out.map(r => r / max);
+  }
+
+  (function follow() {
+    const target = player.paused || player.ended ? 0 : env[Math.floor(player.currentTime * 30)] || 0;
+    level += (target - level) * (target > level ? 0.5 : 0.15);
+    window.beat = level;
+    window.playing = !player.paused && !player.ended;
+    requestAnimationFrame(follow);
+  })();
+  setTimeout(() => $('loader').classList.add('done'), 4000);
+
+  function reset() {
+    if (url) URL.revokeObjectURL(url);
+    url = null;
+    voice = null;
+    share.hidden = true;
+    env = [];
+    $('conv').classList.remove('ready');
+    player.pause();
+    player.removeAttribute('src');
+    player.hidden = save.hidden = true;
+  }
+
+  file.onchange = () => {
+    reset();
+    const f = file.files[0];
+    go.disabled = !f;
+    if (f) msg.textContent = f.name + ' (' + (f.size / 1048576).toFixed(1) + ' MB)';
+  };
+
+  function toWav(buf) {
+    const ch = Math.min(buf.numberOfChannels, 2), n = buf.length, rate = buf.sampleRate;
+    const size = n * ch * 2, v = new DataView(new ArrayBuffer(44 + size));
+    const text = (o, t) => [...t].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    text(0, 'RIFF'); v.setUint32(4, 36 + size, true); text(8, 'WAVE'); text(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, ch, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * ch * 2, true);
+    v.setUint16(32, ch * 2, true); v.setUint16(34, 16, true);
+    text(36, 'data'); v.setUint32(40, size, true);
+    const data = [...Array(ch)].map((_, c) => buf.getChannelData(c));
+    let o = 44;
+    for (let i = 0; i < n; i++) for (let c = 0; c < ch; c++, o += 2) {
+      const s = Math.max(-1, Math.min(1, data[c][i]));
+      v.setInt16(o, s < 0 ? s * 32768 : s * 32767, true);
+    }
+    return new Blob([v], { type: 'audio/wav' });
+  }
+
+  share.onclick = async () => {
+    const data = { files: [voice] };
+    if (!navigator.canShare || !navigator.canShare(data)) {
+      msg.textContent = 'Bu brauzer to‘g‘ridan-to‘g‘ri uzata olmaydi. “Yuklab olish”ni bosib, faylni Telegram orqali yuboring.';
+      return;
+    }
+    try { await navigator.share(data); }
+    catch (e) {
+      if (e.name !== 'AbortError') msg.textContent = 'Uzatib bo‘lmadi. Faylni yuklab olib yuboring.';
+    }
+  };
+
+  go.onclick = async () => {
+    const f = file.files[0];
+    reset();
+    go.disabled = file.disabled = true;
+    msg.textContent = 'Ovoz ajratilmoqda, biroz kuting…';
+    let ctx;
+    try {
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const audio = await ctx.decodeAudioData(await f.arrayBuffer());
+      env = envelope(audio);
+      const wav = toWav(audio);
+      voice = new File([wav], f.name.replace(/\.[^.]+$/, '') + '.wav', { type: 'audio/wav' });
+      url = URL.createObjectURL(wav);
+      $('conv').classList.add('ready');
+      player.src = save.href = url;
+      save.download = f.name.replace(/\.[^.]+$/, '') + '.wav';
+      player.hidden = save.hidden = share.hidden = false;
+      msg.textContent = 'Tayyor. Play bosing, sayora ovoz ritmiga harakat qiladi.';
+    } catch (e) {
+      msg.textContent = 'Ovozni ajratib bo‘lmadi. Videoda ovoz borligini tekshiring, MP4 yoki WebM formatini yoki kichikroq faylni sinab ko‘ring.';
+    } finally {
+      if (ctx) ctx.close();
+      go.disabled = file.disabled = false;
+    }
+  };
+})();
+</script>
+</body>
+</html>
